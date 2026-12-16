@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>S1-1 最小证据闭环｜4 小时完成一个可复跑切片</title>
+<link rel="stylesheet" href="../../assets/style.css?v=weekly-20260919">
+<meta name="description" content="V6.0 S1-1 最小证据闭环：用 4 小时完成 Python 输入校验、uv/pytest、真实 LLM API usage/request id、错误修复与 Git 证据。">
+<meta name="color-scheme" content="light">
+</head>
+<body>
+<a class="skip-link" href="#main-content">跳到正文</a>
+<nav class="page-nav" aria-label="页面章节导航"><div class="page-nav-inner">
+<a class="brand" href="../../index.html">AI 学习<span> / S1-1</span></a><div class="nav-links">
+<a href="#overview">结论</a><a href="#tasks">任务</a><a href="#tutorial">教程</a><a href="#resources">资料</a><a href="#time">时间</a><a href="#acceptance">验收</a><a href="#roles">分工</a><a href="#status">进度</a>
+</div></div></nav>
+<main class="container" id="main-content">
+<nav class="week-strip" aria-label="教程切换"><span>V6.0 执行切片</span><a href="2026-11-30-s1-1-acceptance-sprint.html">验收冲刺</a><a href="2026-12-07-s1-1-diagnostic.html">诊断补缺</a><a aria-current="page" href="2026-12-14-s1-1-minimum-loop.html">最小闭环</a></nav>
+
+<section class="hero" id="overview"><div class="eyebrow">MASTER PLAN V6.0 · MINIMUM EVIDENCE LOOP</div>
+<h1>S1-1 最小证据闭环<br><span class="title-plus">先在 4 小时内交付一个能复跑的结果</span></h1>
+<p class="lead">截至 2026-12-16，公开学习仓库仍没有足以验收 S1-1 的 Python/pytest/LLM API 证据。本期不再增加知识面，只把一个输入校验函数、一组测试、一次真实调用、一次错误修复和一次 Git 提交连成最小闭环。</p>
+<div class="hero-meta"><span class="chip">当前：S1 / Gate 1 待复验</span><span class="chip">核心闭环：4h</span><span class="chip">正常档：8.5h</span><span class="chip">加速档：13h</span><span class="chip">更新：2026.12.16</span></div>
+<div class="intro"><div class="hero-note"><small>本期完成定义</small><p>一个别人可以从空环境复现的小项目：本地校验能测、真实调用能跑、usage/request id 能记录、错误能复现并修复。</p><p>如果只有 4 小时，就做完 P0 核心闭环；不做 P1/P2，也不形成欠账。</p></div><div class="calendar"><small>最小交付链</small><div class="current"><strong>1</strong><span>校验 + 测试</span></div><div><strong>2</strong><span>真实 API + usage</span></div><div><strong>3</strong><span>错误 + Git 证据</span></div></div></div>
+<p class="source-note">依据最新可读取的 V6.0 学习计划执行。阶段日期不是自动升级条件；教材发布和其他项目活动均不等于 S1-1 已通过。</p></section>
+
+<section class="card" id="tasks"><h2><span class="section-num">01</span>任务、优先级与掌握程度</h2>
+<div class="table-wrap" role="region" tabindex="0" aria-label="任务优先级"><table class="task-table"><thead><tr><th>优先级</th><th>任务</th><th>目标程度</th><th>可验证产出</th></tr></thead><tbody>
+<tr><td><strong>P0</strong></td><td>Python 输入校验：函数、dict/list、异常、类型注解</td><td>L2：能独立改输入规则并补测试</td><td><code>messages.py</code> + 5 个边界测试</td></tr>
+<tr><td><strong>P0</strong></td><td>uv + pytest + Git 可复跑工程</td><td>L2：能从空目录重建并执行</td><td><code>pyproject.toml</code>、<code>uv.lock</code>、测试输出、提交</td></tr>
+<tr><td><strong>P0</strong></td><td>真实 Responses API：输出、usage、request id</td><td>L2：能运行并解释每个字段</td><td>脱敏成功记录</td></tr>
+<tr><td><strong>P0</strong></td><td>错误路径：本地错误 + 一次远程错误或替代记录</td><td>L2：能定位、修复、重跑</td><td>错误 → 原因 → 修改 → 成功</td></tr>
+<tr><td>P1</td><td>Fake client 测试、删除环境后重建、timeout/retry 观察</td><td>L1–L2</td><td>仅在 4h 核心完成后追加</td></tr>
+<tr><td>P2 / 不学</td><td>Structured Output、Tool Calling、Agent、并发、框架封装</td><td>本期不要求</td><td>取消，不形成欠账</td></tr>
+</tbody></table></div>
+<div class="callout warn"><strong>范围纪律：</strong>这不是继续“看教程”，而是交付最小证据。遇到不会的点只补当前阻塞知识，不开新的 Python、Agent 或后端课程。</div></section>
+
+<section class="card" id="tutorial"><h2><span class="section-num">02</span>详细教程：四段组成一个闭环</h2>
+<nav class="task-jump" aria-label="任务快捷跳转"><a href="#lesson-1">工程骨架</a><a href="#lesson-2">输入边界</a><a href="#lesson-3">pytest</a><a href="#lesson-4">真实 API</a><a href="#lesson-5">错误证据</a></nav>
+
+<article class="task" id="lesson-1"><div class="task-head"><h3>1｜先建立可复现的工程骨架</h3><span class="duration">核心 0.5h</span></div>
+<p><strong>可复现工程（reproducible project）</strong>意味着另一台机器可以根据项目文件安装相同依赖并运行测试。uv 用 <code>pyproject.toml</code>声明依赖，用 <code>uv.lock</code>锁定解析结果；<code>uv run</code>确保命令在项目环境中执行。</p>
+<pre><code>uv init --package s1-1-evidence
+cd s1-1-evidence
+uv add openai
+uv add --dev pytest
+mkdir -p tests notes
+uv run pytest -q</code></pre>
+<p>首次运行没有测试时，pytest 可能显示“no tests ran”；这不是失败，也不是完成，只表示测试文件尚未创建。目录最终应包含：</p>
+<pre><code>s1-1-evidence/
+├── pyproject.toml
+├── uv.lock
+├── README.md
+├── .gitignore
+├── .env.example
+├── src/s1_1_evidence/
+│   ├── __init__.py
+│   ├── messages.py
+│   └── llm_api.py
+├── tests/
+│   ├── test_messages.py
+│   └── test_llm_api.py
+└── notes/s1-1-evidence.md</code></pre>
+<div class="task-guide"><h4>练习检查</h4><p>不要先写 API。先确认 <code>uv run python -c "import s1_1_evidence"</code> 能成功；若失败，检查包名中的连字符与下划线区别、当前目录和 <code>src/</code> 结构。</p></div></article>
+
+<article class="task" id="lesson-2"><div class="task-head"><h3>2｜用函数和异常把无效输入挡在 API 之前</h3><span class="duration">核心 0.75h</span></div>
+<p><strong>输入边界（input boundary）</strong>是外部数据进入程序核心逻辑前的检查点。消息是“list 中放 dict”：list 保存顺序，dict 保存 <code>role</code> 和 <code>content</code>。类型注解只描述预期形态，不会自动在运行时拒绝错误输入。</p>
+<pre><code># src/s1_1_evidence/messages.py
+ALLOWED_ROLES = {"system", "user", "assistant"}
+
+def normalize_messages(
+    messages: list[dict[str, str]],
+) -> list[dict[str, str]]:
+    if not messages:
+        raise ValueError("messages must not be empty")
+
+    result: list[dict[str, str]] = []
+    for index, message in enumerate(messages):
+        role = message.get("role", "")
+        content = message.get("content", "").strip()
+        if role not in ALLOWED_ROLES:
+            raise ValueError(f"invalid role at index {index}: {role!r}")
+        if not content:
+            raise ValueError(f"empty content at index {index}")
+        result.append({"role": role, "content": content})
+    return result</code></pre>
+<p><code>messages</code>是调用者传入的 list；<code>message</code>是循环中的单个 dict；<code>index</code>让错误定位到具体元素；<code>result</code>是新 list，避免修改原始输入。<code>ValueError</code>表示“数据类型大体正确，但值违反函数契约”。</p>
+<div class="table-wrap" role="region" tabindex="0" aria-label="常见错误"><table class="task-table"><thead><tr><th>错误写法</th><th>后果</th><th>正确方向</th></tr></thead><tbody>
+<tr><td><code>message["role"]</code>后统一捕获 <code>Exception</code></td><td>缺 key 与其他 bug 混在一起</td><td>明确决定缺字段如何处理，并抛具体异常</td></tr>
+<tr><td>空内容返回空字符串</td><td>远程调用继续消耗资源，错误更晚暴露</td><td>本地立即拒绝</td></tr>
+<tr><td>原地 <code>strip()</code> 后写回输入</td><td>调用者对象被意外改变</td><td>构造新 dict</td></tr>
+</tbody></table></div>
+<div class="task-guide"><h4>练习骨架</h4><pre><code>def build_user_message(prompt: str) -> dict[str, str]:
+    # TODO 1：去掉两端空白
+    # TODO 2：若为空，抛出明确异常
+    # TODO 3：返回 role/content 字典
+    ...</code></pre><p><strong>Hint 1：</strong>先写输入 <code>"  hi  "</code> 的期望输出。<strong>Hint 2：</strong>先保存清洗后的变量，不要重复调用 <code>strip()</code>。<strong>Hint 3：</strong>异常消息要能告诉调用者哪里错了。</p></div></article>
+
+<article class="task" id="lesson-3"><div class="task-head"><h3>3｜pytest：把正常和错误路径都固定下来</h3><span class="duration">核心 0.75h</span></div>
+<p><strong>回归测试（regression test）</strong>把已经确认的行为写成可重复检查，防止后续修改破坏旧逻辑。正常路径用 <code>assert</code>检查返回值；错误路径用 <code>pytest.raises</code>检查异常类型和关键信息。</p>
+<pre><code># tests/test_messages.py
+import pytest
+from s1_1_evidence.messages import normalize_messages
+
+def test_normalizes_content_without_mutating_input():
+    raw = [{"role": "user", "content": "  hello  "}]
+    result = normalize_messages(raw)
+    assert result == [{"role": "user", "content": "hello"}]
+    assert raw == [{"role": "user", "content": "  hello  "}]
+
+@pytest.mark.parametrize(
+    "bad_messages, message",
+    [
+        ([], "must not be empty"),
+        ([{"role": "admin", "content": "hello"}], "invalid role"),
+        ([{"role": "user", "content": "   "}], "empty content"),
+    ],
+)
+def test_rejects_invalid_messages(bad_messages, message):
+    with pytest.raises(ValueError, match=message):
+        normalize_messages(bad_messages)</code></pre>
+<p><code>@pytest.mark.parametrize</code>让同一测试逻辑运行多组输入；<code>match</code>验证错误消息包含关键字。先故意把一个期望值改错，确认测试会红，再恢复正确值；如果测试从未失败，你还不知道它是否真的能抓住问题。</p>
+<div class="task-guide"><h4>用户先写</h4><p>再补“缺 role”“缺 content”“两条合法消息保持顺序”三个用例。只看失败报告，不让 AI 先给完整测试；卡住时依次请求：解释 traceback → 给一个断言提示 → 检查你已写的用例。</p></div></article>
+
+<article class="task" id="lesson-4"><div class="task-head"><h3>4｜真实 Responses API：只保留排障和成本所需字段</h3><span class="duration">核心 1h</span></div>
+<p><strong>Responses API</strong>接收模型名和输入，返回响应对象。模型名从环境变量读取，避免教程硬编码一个账户未必可用的型号；Key 由 SDK 从环境读取，不能写进源码或提交记录。</p>
+<pre><code># src/s1_1_evidence/llm_api.py
+import os
+from openai import OpenAI
+from s1_1_evidence.messages import normalize_messages
+
+def ask(client: OpenAI, prompt: str) -> dict[str, object]:
+    messages = normalize_messages([
+        {"role": "system", "content": "用两句中文回答。"},
+        {"role": "user", "content": prompt},
+    ])
+    response = client.responses.create(
+        model=os.environ["OPENAI_MODEL"],
+        input=messages,
+    )
+    return {
+        "text": response.output_text,
+        "input_tokens": response.usage.input_tokens,
+        "output_tokens": response.usage.output_tokens,
+        "total_tokens": response.usage.total_tokens,
+        "request_id": response._request_id,
+    }
+
+if __name__ == "__main__":
+    print(ask(OpenAI(), "为什么要记录 token usage？"))</code></pre>
+<p><code>client</code>是 SDK 客户端；<code>messages</code>是已校验的输入；<code>response.output_text</code>是聚合后的文本；<code>usage</code>记录输入、输出和总 Token；<code>_request_id</code>来自响应头，官方 SDK明确将其作为公开排障字段。先在当前供应商官方文档确认账户实际可用模型，不照抄网页示例型号。</p>
+<pre><code># .env.example（只提交占位符）
+OPENAI_API_KEY=replace_me
+OPENAI_MODEL=replace_with_available_model</code></pre>
+<div class="task-guide"><h4>练习骨架：Fake client</h4><pre><code>class FakeResponses:
+    def create(self, *, model, input):
+        # TODO：保存 model/input
+        # TODO：返回仅含代码实际读取字段的假响应
+        ...
+
+# TODO：断言 ask() 返回五个字段
+# TODO：断言传给 create() 的消息顺序</code></pre><p><strong>Hint 1：</strong>需要模拟 <code>client.responses.create()</code>。<strong>Hint 2：</strong><code>usage</code>也是对象。<strong>Hint 3：</strong>不要模拟 SDK 的全部行为，只模拟当前读取的属性。</p></div></article>
+
+<article class="task" id="lesson-5"><div class="task-head"><h3>5｜错误 → 修复 → 重跑：把 Debug 过程变成证据</h3><span class="duration">核心 1h</span></div>
+<p>错误分三层：本地错误发生在请求前，例如空输入、缺环境变量；连接错误表示请求未得到正常响应；状态错误表示服务返回 4xx/5xx。异常处理应从具体到一般，未知错误继续抛出。</p>
+<pre><code>import openai
+
+try:
+    result = ask(OpenAI(), "解释 request id 的用途。")
+    print(result)
+except KeyError as exc:
+    print("缺少环境变量：", exc)
+except openai.AuthenticationError as exc:
+    print("认证失败；不要打印 Key。", exc.request_id)
+except openai.RateLimitError as exc:
+    print("限流。", exc.request_id)
+except openai.APIConnectionError as exc:
+    print("连接失败。", exc.__cause__)
+except openai.APIStatusError as exc:
+    print("HTTP 状态错误：", exc.status_code, exc.request_id)
+    raise</code></pre>
+<p>安全实验顺序：先删除 <code>OPENAI_MODEL</code>触发本地 <code>KeyError</code>；再恢复变量并成功调用；若允许，临时使用明显不存在的模型制造一次远程状态错误，再恢复正确模型。官方 Python SDK当前会对部分连接错误、408、409、429 和 5xx 默认重试，因此不能把 SDK 行为写成“我实现了 retry”。</p>
+<pre><code># notes/s1-1-evidence.md
+## 测试
+- 命令与结果摘要：
+
+## 成功调用（脱敏）
+- 时间 / 模型 / input-output-total tokens / request id：
+
+## 错误闭环
+- 操作：
+- 异常类型与最后一行：
+- 根因判断：
+- 修改：
+- 重跑结果：
+
+## 闭卷复写
+- 用时 / 查阅次数 / 仍需提示的点：</code></pre>
+<p>提交前执行 <code>git diff --staged</code>，确认没有 Key、真实 <code>.env</code>、私人输入或完整响应。若只完成本地错误，明确写“远程错误待验证”，不要伪造成完整通过。</p></article>
+</section>
+
+<section class="card" id="resources"><h2><span class="section-num">03</span>参考资料与使用方法</h2>
+<div class="table-wrap" role="region" tabindex="0" aria-label="资料表"><table class="task-table"><thead><tr><th>固定资料</th><th>本期只看</th><th>什么时候停止</th></tr></thead><tbody>
+<tr><td><a href="https://docs.astral.sh/uv/guides/projects/">uv｜Working on projects</a></td><td><code>init/add/run/sync</code>、<code>pyproject.toml</code>、锁文件</td><td>项目能从空目录运行</td></tr>
+<tr><td><a href="https://docs.pytest.org/en/stable/getting-started.html">pytest｜Get Started</a></td><td><code>assert</code>、发现规则、<code>raises</code></td><td>正常 + 5 边界全绿</td></tr>
+<tr><td><a href="https://developers.openai.com/api/reference/resources/responses/methods/create">OpenAI｜Create a model response</a></td><td>当前 Responses 请求结构与返回字段</td><td>真实调用得到文本和 usage</td></tr>
+<tr><td><a href="https://github.com/openai/openai-python/blob/main/README.md">openai-python｜README</a></td><td>errors、request IDs、retries、timeouts</td><td>能区分本地、连接、状态错误</td></tr>
+<tr><td><a href="https://docs.python.org/3/tutorial/errors.html">Python｜Errors and Exceptions</a></td><td>traceback、<code>raise</code>、精确捕获</td><td>能解释错误链</td></tr>
+</tbody></table></div>
+<div class="callout"><strong>学习顺序：</strong>先写 20–30 分钟 → 保存失败 → 只查对应官方小节 → 自己修复 → AI 检查已写代码 → 加边界测试 → 关闭资料重写。正常档资料输入不超过约 30%。</div></section>
+
+<section class="card" id="time"><h2><span class="section-num">04</span>执行顺序与三档时间</h2>
+<div class="table-wrap" role="region" tabindex="0" aria-label="时间分配"><table class="task-table"><thead><tr><th>阶段</th><th>4h 维持 / 核心</th><th>8.5h 正常</th><th>13h 加速</th></tr></thead><tbody>
+<tr><td>工程骨架</td><td>0.5h</td><td>0.75h</td><td>1h + 删除环境重建</td></tr>
+<tr><td>输入边界</td><td>0.75h</td><td>1.5h</td><td>2h + 更多数据形态</td></tr>
+<tr><td>pytest</td><td>0.75h</td><td>1.75h</td><td>2.5h + fake client</td></tr>
+<tr><td>真实 API + usage</td><td>1h</td><td>2h</td><td>3h + system/user 对照</td></tr>
+<tr><td>错误、Git、闭卷验收</td><td>1h</td><td>2.5h</td><td>4.5h + timeout/retry 观察</td></tr>
+<tr><td><strong>合计</strong></td><td><strong>4h</strong></td><td><strong>8.5h</strong></td><td><strong>13h</strong></td></tr>
+</tbody></table></div>
+<p>推荐拆成两个 2h 块：第一块完成工程骨架、校验和测试；第二块完成真实调用、错误修复和提交。正常档再扩展 fake client、更多边界与闭卷重写。</p></section>
+
+<section class="card" id="acceptance"><h2><span class="section-num">05</span>练习、边界测试与验收</h2>
+<h3>最低必须通过</h3><ul class="checklist"><li>合法消息顺序不变</li><li>首尾空白被清理</li><li>空 list 被拒绝</li><li>非法 role 指出索引</li><li>空 content 被拒绝</li><li>原输入不被修改</li><li><code>uv run pytest -q</code>全绿</li><li>真实调用有 usage/request id</li><li>至少一次错误修复后重跑</li><li>Git 提交不含秘密</li></ul>
+<h3>闭卷重写与口头题</h3><ol><li>不看资料从空文件重写 <code>normalize_messages</code> 和三类错误测试。</li><li>解释 list、dict、循环变量、返回值和异常分别是什么。</li><li>解释 <code>pyproject.toml</code> 与 <code>uv.lock</code> 的分工。</li><li>解释为什么 usage 用于成本/容量观察，request id 用于排障。</li><li>区分本地校验错误、连接错误和 HTTP 状态错误。</li><li>说明哪些 retry 是 SDK 自带，哪些才是你实现的。</li></ol>
+<div class="callout success"><strong>状态更新条件：</strong>核心代码、测试、成功调用、错误修复和 Git 记录均可验证，并能闭卷解释关键变量与异常，才可把 S1-1 标记为通过。否则继续保持“未证实/待复验”。</div></section>
+
+<section class="card" id="roles"><h2><span class="section-num">06</span>用户 / ChatGPT / Codex 分工</h2>
+<div class="three-col"><div><h3>用户</h3><ul><li>自己完成 TODO 和首次运行</li><li>读 traceback，先写根因判断</li><li>提供脱敏测试与运行结果</li><li>闭卷重写并确认真实状态</li></ul></div><div><h3>ChatGPT</h3><ul><li>解释变量、数据形态和异常</li><li>只给分层 Hint，不替做练习</li><li>检查失败记录与口头解释</li><li>针对一个阻塞点补课</li></ul></div><div><h3>Codex</h3><ul><li>运行测试与格式检查</li><li>检查目录和秘密泄漏风险</li><li>指出最小修复与回归测试</li><li>按仓库证据更新状态</li></ul></div></div></section>
+
+<section class="card" id="status"><h2><span class="section-num">07</span>真实进度：教材、能力、作品集分开</h2>
+<div class="kpis"><div class="kpi"><span>教材发布进度</span><b>S1-1 第 5 份</b><small>本期新增 4h 最小证据闭环，不代表多学了一周</small></div><div class="kpi"><span>真实已验收进度</span><b>S1-1 未证实</b><small>截至 2026-12-16 未发现要求的公开证据</small></div><div class="kpi"><span>作品集进度</span><b>项目 A：未进入 V1</b><small>先完成 S1-1、S1-2、S1-3 与 Gate 1</small></div></div>
+<div class="table-wrap" role="region" tabindex="0" aria-label="阶段进度"><table class="task-table"><thead><tr><th>阶段</th><th>当前状态</th><th>下一真实门槛</th></tr></thead><tbody>
+<tr><td>S1 前置复验</td><td><strong>进行中：S1-1</strong></td><td>本页最小证据包通过后，才评估进入 S1-2</td></tr>
+<tr><td>S2 项目 A V1</td><td>未进入</td><td>Gate 1 通过；再做 RAG 工程主体</td></tr>
+<tr><td>S3 项目 A V2</td><td>未进入</td><td>RAG V1 可复现并有评测</td></tr>
+<tr><td>S4 项目 B MVP</td><td>未进入</td><td>Golden、Batch、Validation、Version、Regression</td></tr>
+<tr><td>S5–S6 求职闭环</td><td>未进入</td><td>两个作品集方向形成可公开证据</td></tr>
+</tbody></table></div>
+<p class="muted">不使用“已发布 N/31”推断真实学习完成度；教程数量只表示教材准备。阶段日期已滞后也不会触发跳级，P1/P2 取消后不形成历史欠账。</p></section>
+
+<nav class="week-pager" aria-label="前后教程"><a href="2026-12-07-s1-1-diagnostic.html"><small>上一份</small>S1-1 诊断补缺</a><a href="../../index.html"><small>总归档</small>返回首页</a></nav>
+</main>
+<footer class="footer container"><p>学习计划来源：V6.0（2026-11-16 生效）· 本页更新：2026-12-16 · 公开页不含个人身份、内部项目、秘密与未公开数据。</p></footer>
+</body>
+</html>
