@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>S1-1 收尾自测｜最小证据包检查清单</title><link rel="stylesheet" href="../../assets/style.css"></head>
+<body><header class="site-header"><div class="wrap"><p class="eyebrow">AI 应用工程 / Agent 工程 · V6.0</p><h1>S1-1 收尾自测：最小证据包检查清单</h1><p class="subtitle">2026-12-28—2027-01-03｜不扩知识点，只把可运行、可测试、可解释的证据闭环。</p></div></header>
+<nav class="top-nav"><a href="#summary">摘要</a><a href="#tasks">任务</a><a href="#tutorial">教程</a><a href="#resources">资料</a><a href="#schedule">时间</a><a href="#acceptance">验收</a><a href="#progress">真实进度</a></nav>
+<main class="wrap">
+<section id="summary"><h2>1. 本周结论摘要</h2><p>截至 2026-12-30，没有新的可验证代码、测试或真实 API 运行证据。因此继续 S1-1，而不是按日期进入 S1-2。本页是一份“收尾自测”：逐项检查工程入口、边界测试、真实调用、错误闭环、README/Git 与闭卷重写。</p><div class="callout"><strong>本周目标：</strong>形成可复核的最小证据包；教程发布不等于用户已学会。</div></section>
+<section id="tasks"><h2>2. 任务优先级与掌握程度</h2><table><thead><tr><th>任务</th><th>级别</th><th>目标</th><th>本周处理</th></tr></thead><tbody><tr><td>工程入口与环境</td><td>P0</td><td>L1-L2</td><td>uv 项目能安装、运行、说明</td></tr><tr><td>输入校验与 pytest</td><td>P0</td><td>L2</td><td>正常/异常用例红转绿</td></tr><tr><td>真实 LLM API</td><td>P0</td><td>L1-L2</td><td>保存 usage、request id、错误</td></tr><tr><td>错误闭环与 README/Git</td><td>P0</td><td>L2</td><td>能复现、解释、重写</td></tr><tr><td>fake client / retry</td><td>P1</td><td>L1</td><td>P0 完成后再做</td></tr><tr><td>新框架、Tool Calling、Agent、RAG</td><td>P2</td><td>—</td><td>明确不学</td></tr></tbody></table></section>
+<section id="tutorial"><h2>3. 核心教程</h2>
+<h3>3.1 先做证据缺口表</h3><p>把“会不会”改成可检查的证据。每一行只写一个断言，并填入命令、输出或文件位置。</p><pre><code>checklist = [
+    {"claim": "项目可运行", "command": "uv run python -m src.demo"},
+    {"claim": "异常被测试", "command": "uv run pytest -q"},
+    {"claim": "真实调用有 usage", "artifact": "运行记录（去掉密钥）"},
+]</code></pre><p><strong>练习骨架：</strong>补上至少 5 个断言；不要复制答案。AI 只提示“还缺哪类证据”，不替你填输出。</p>
+<h3>3.2 输入校验与 pytest</h3><p><strong>输入校验（input validation）</strong>在请求进入模型前拒绝空值、错误类型和超长输入；它位于 API 与 LLM 调用之间，能减少无意义成本和难定位错误。</p><pre><code>def normalize_text(value: str) -&gt; str:
+    if not isinstance(value, str):
+        raise TypeError("text must be str")
+    text = value.strip()
+    if not text:
+        raise ValueError("text must not be empty")
+    return text
+
+def test_normalize_text_rejects_empty():
+    import pytest
+    with pytest.raises(ValueError, match="empty"):
+        normalize_text("  ")</code></pre><p>先让测试失败（red），再写最小实现变绿（green），最后重构。常见错误是只测成功路径，或把异常吞掉后返回空字符串。</p>
+<h3>3.3 真实 API 最小烟测</h3><p><strong>Usage</strong> 是输入/输出 token 统计；<strong>request id</strong> 是一次请求的追踪标识。二者用于成本、延迟和失败排查。使用当前供应商官方 SDK 的实际参数，不凭旧教程添加参数。</p><pre><code>from openai import OpenAI
+
+client = OpenAI()
+response = client.responses.create(
+    model="YOUR_MODEL",
+    input="用一句话解释 token。",
+)
+print(response.output_text)
+print("request_id:", getattr(response, "_request_id", None))
+print("usage:", response.usage)</code></pre><p>不要把密钥写入代码或日志。先确认环境变量和模型可用；记录日期、模型、输入摘要、usage、延迟、request id。若供应商不是 OpenAI，替换为其官方文档对应的最小调用。</p>
+<h3>3.4 错误闭环</h3><p>故意制造一个安全错误（例如缺少必需环境变量或传入错误类型），记录“触发→报错→原因→修复→回归测试”。不要只贴错误文本。</p><pre><code>try:
+    text = normalize_text(123)
+except (TypeError, ValueError) as exc:
+    print(type(exc).__name__, str(exc))</code></pre><p>边界测试至少覆盖：空字符串、空白字符串、非字符串、长输入、API 超时/限流（可用 fake client 模拟，不伪造真实成功）。</p>
+<h3>3.5 README、Git 与闭卷重写</h3><p>README 只说明公开可复现步骤：安装、运行、测试、环境变量名称、已知限制。提交前检查 <code>git diff</code>、敏感文件和测试结果。关闭资料后，从空文件重写一个校验函数、一个测试和一段 API 调用说明。</p></section>
+<section id="resources"><h2>4. 资料、方法与建议</h2><ul><li><a href="https://docs.astral.sh/uv/concepts/projects/">uv Projects</a>：项目环境与运行。</li><li><a href="https://docs.pytest.org/en/stable/how-to/parametrize.html">pytest 参数化</a>：边界用例。</li><li><a href="https://platform.openai.com/docs/api-reference/responses">Responses API 官方文档</a>：按实际供应商版本核对参数。</li><li><a href="https://github.com/openai/openai-python">openai-python</a>：错误、请求 ID 与响应对象。</li><li><a href="https://git-scm.com/docs/git-diff">git diff</a>：提交前审查。</li></ul><p>学习方法固定为：讲解 → 看最小示例 → 用户先写骨架 → AI 分层提示 → AI 检查 → 边界测试 → 关闭资料重写 → 必要时迁移到 <code>src/</code>。</p></section>
+<section id="schedule"><h2>5. 执行顺序与时间分配</h2><table><thead><tr><th>模式</th><th>安排</th><th>产出</th></tr></thead><tbody><tr><td>4h 维持</td><td>缺口表 20m；校验+测试 1h40m；API 烟测 1h；错误/README 1h</td><td>至少一条可运行证据</td></tr><tr><td>8.5h 正常</td><td>缺口 0.5h；代码与测试 2h；真实 API 1.5h；错误闭环 1.5h；README/Git/闭卷 3h</td><td>最小证据包</td></tr><tr><td>13h 加速</td><td>正常档 + fake client、重跑和迁移到 src 的 4.5h</td><td>可复核的练习仓</td></tr></tbody></table><p>周一至周四不设刚性学习；疲惫时保住 4h 维持版，P1/P2 不形成欠账。</p></section>
+<section id="acceptance"><h2>6. 练习与验收</h2><ol><li>不看资料解释输入校验为何放在 API/模型调用前。</li><li>独立写出一个成功测试和三个异常测试，并说明每个输入输出。</li><li>展示一次真实 API 的 usage、request id 和延迟记录（密钥与敏感内容已去除）。</li><li>口述一条错误闭环；再从空文件重写核心代码。</li><li>用 <code>uv run pytest</code> 与 README 步骤让别人可复现。</li></ol><p><strong>Gate 状态：</strong>只有这些证据被用户明确确认或由公开仓库可复核时，才可把 S1-1 改为已验收。</p></section>
+<section id="roles"><h2>7. 用户 / ChatGPT / Codex 分工</h2><ul><li><strong>用户：</strong>亲自运行、记录真实输出、完成练习和闭卷重写。</li><li><strong>ChatGPT：</strong>先解释概念，提供分层提示、检查错误和设计边界测试。</li><li><strong>Codex：</strong>维护公开教程与页面、检查链接/锚点/构建；不代替真实学习证据。</li></ul></section>
+<section id="progress"><h2>8. 整体 Agent 开发准备真实进度</h2><ul><li><strong>教材发布进度：</strong>S1-1 收尾自测为第 7 份公开教程。</li><li><strong>真实已验收进度：</strong>S1-1 仍未证实；S1/Gate 1 待复验，不自动进入 S1-2。</li><li><strong>作品集进度：</strong>项目 A 尚未因教程发布而计入完成；待有可公开代码、测试和 README 证据。</li></ul><p class="callout">本页按 V6.0 已确认摘要执行；发布进度、真实能力和作品集进度严格分开。</p></section>
+</main><footer class="wrap"><p>更新：2026-12-30 · 公开页面不含个人身份、邮箱、雇主或密钥。</p></footer></body></html>
